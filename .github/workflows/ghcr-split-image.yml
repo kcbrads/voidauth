@@ -1,0 +1,46 @@
+name: Build split-home-profile test image
+
+on:
+  push:
+    branches: [ghcr-split-image]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout split-home-profile
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: split-home-profile
+
+      # The upstream Dockerfile's final stage uses dhi.io, which needs a login.
+      # Swap only that base image for the public node:24-alpine; everything else is unchanged.
+      - name: Make Dockerfile without the dhi.io base
+        run: |
+          sed 's#^FROM dhi.io/node:24-alpine AS serve#FROM node:24-alpine AS serve#' Dockerfile > Dockerfile.ghcr
+          grep -n '^FROM' Dockerfile.ghcr
+
+      - name: Login GitHub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build Push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.ghcr
+          platforms: linux/amd64
+          tags: ghcr.io/kcbrads/voidauth:split-home-profile
+          labels: |
+            org.opencontainers.image.source=https://github.com/kcbrads/voidauth
+          push: true
